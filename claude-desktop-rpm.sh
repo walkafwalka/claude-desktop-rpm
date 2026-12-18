@@ -9,7 +9,7 @@ set -euo pipefail
 REPO=https://downloads.claude.ai/claude-desktop/apt/stable
 KEY_URL=https://downloads.claude.ai/claude-desktop/key.asc
 KEY_FPR=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
-SELF_URL=https://github.com/ajithakdev/claude-desktop-rpm/releases/latest/download
+SELF_URL=https://github.com/walkafwalka/claude-desktop-rpm/releases/latest/download
 # Never follow a redirect off HTTPS; give up on dead or stalled downloads instead of hanging the timer.
 CURL_OPTS=(--proto-redir '=https' --connect-timeout 20 --speed-limit 1024 --speed-time 60)
 ARCH=amd64
@@ -94,8 +94,10 @@ fetch_release() {
   local work=$1 base=$REPO/dists/stable http rc=0
   http=$(curl "${CURL_OPTS[@]}" -fsLo "$work/InRelease" -w '%{http_code}' "$base/InRelease") || rc=$?
   case "$rc:$http" in
-    0:200) verify_inrelease "$work/InRelease" "$work/Release" ;;
-    22:404) # Only a missing InRelease allows the detached signature, not a failed verification.
+    # A BAD InRelease falls through to Release.gpg, which must pass every check on its own.
+    0:200) (verify_inrelease "$work/InRelease" "$work/Release") 2>/dev/null && return
+      echo "warning: InRelease signature check failed; trying Release.gpg" >&2 ;&
+    22:404)
       curl "${CURL_OPTS[@]}" -fsSLo "$work/Release" "$base/Release" || die "could not download Release"
       curl "${CURL_OPTS[@]}" -fsSLo "$work/Release.gpg" "$base/Release.gpg" || die "could not download Release.gpg"
       verify_detached_release "$work/Release.gpg" "$work/Release" ;;
